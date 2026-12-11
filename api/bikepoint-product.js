@@ -36,7 +36,7 @@ export default async function handler(req, res) {
     const pixMatch = plain.match(/R\$\s*([\d.]+,\d{2})\s*(?:à\s*vista\s*)?(?:no\s+pix|pix)/i);
     const pixValue = pixMatch ? money(pixMatch[1]) : '';
     if (!cardValue || !pixValue) return res.status(200).json({ ok: false, error: 'Não foi possível identificar os dois valores (a prazo e à vista no Pix).', card: cardValue, pix: pixValue });
-    const price = `De ${cardValue}\nPro ${pixValue} à vista`;
+    const price = `De ${cardValue}\nPor ${pixValue} à vista`;
     return res.status(200).json({ ok: true, price, card: cardValue, pix: pixValue });
   } catch (error) {
     return res.status(502).json({ ok: false, error: 'Não foi possível acessar a página do produto.' });

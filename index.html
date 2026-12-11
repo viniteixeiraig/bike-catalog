@@ -362,7 +362,7 @@ function renderPreviewOnly(){
   const renderProduct=p=>{
    const idx=products.indexOf(p);
    let price=p.price||'';
-   if(catalogMode==='prize')price=price.split(/\r?\n/).filter(line=>/^(?:De\s+R\$|Pro\s+R\$)/i.test(line.trim())).slice(0,2).join('\n');
+   if(catalogMode==='prize')price=price.split(/\r?\n/).filter(line=>/^(?:De\s+R\$|Por\s+R\$)/i.test(line.trim())).slice(0,2).join('\n');
    return `<div class="product"><div class="product-name">${esc(p.name)}</div>${p.code?`<div class="product-code">${esc(p.code)}</div>`:''}<div class="product-image">${p.image?`<img src="${esc(p.image)}" alt="${esc(p.name)}" onload="imageLoaded(${idx})" onerror="imageFailed(${idx})">`:`<div class="placeholder">${p.link?'ADICIONE A FOTO DO PRODUTO':'ADICIONE UMA FOTO'}</div>`}</div><div class="product-price">${formatPrice(price)}</div></div>`;
   };
   if(catalogMode==='prize')pageDataItem.items.forEach(p=>content+=renderProduct(p));
