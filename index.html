@@ -19,7 +19,7 @@
 <textarea id="email" placeholder="Cole aqui o conteúdo do e-mail, incluindo os links dos produtos..."></textarea>
 <div class="actions"><button class="btn primary" onclick="parseEmail()">Organizar produtos</button><button class="btn" onclick="clearAll()">Limpar</button></div>
 <div class="stats"><div class="stat"><b id="count">0</b><span>Produtos</span></div><div class="stat"><b id="brands">0</b><span>Marcas</span></div></div>
-<div class="editor"><div class="editor-head"><h2>3. Revise os produtos</h2><div class="actions" style="margin:0"><button class="btn" onclick="openPhotoModal()">↑ Upload de fotos</button><button class="btn" id="fetchPrizePricesBtn" onclick="fetchPrizePrices()" style="display:none">↻ Buscar preços no site</button><button class="btn" onclick="addProduct()">+ Adicionar</button></div></div><div class="editor-settings" id="brandSettings"><label for="brandsPerPage">Marcas por página</label><select id="brandsPerPage" onchange="changeBrandsPerPage(this.value)" aria-label="Quantidade de marcas por página"><option value="1">1 marca</option><option value="2" selected>2 marcas</option><option value="3">3 marcas</option><option value="4">4 marcas</option><option value="5">5 marcas</option></select></div><p class="drag-hint">↕ Arraste pelo número à esquerda para mudar a ordem dos produtos.</p><div id="editorRows"><p class="hint">Os produtos identificados aparecerão aqui para edição.</p></div><p class="notice">Dica: revise marca, nome e preço antes de imprimir. Links no padrão /produto/p/codigo preenchem nome e código automaticamente. Links fora desse padrão ficam sinalizados para correção. As fotos são adicionadas manualmente em cada produto.</p></div>
+<div class="editor"><div class="editor-head"><h2>3. Revise os produtos</h2><div class="actions" style="margin:0"><button class="btn" onclick="openPhotoModal()">↑ Upload de fotos</button><button class="btn" id="fetchPrizePricesBtn" onclick="fetchPrizePrices()" style="display:none">↻ Buscar preços no site</button><button class="btn" onclick="addProduct()">+ Adicionar</button></div></div><div class="editor-settings" id="brandSettings"><label for="brandsPerPage">Marcas por página</label><select id="brandsPerPage" onchange="changeBrandsPerPage(this.value)" aria-label="Quantidade de marcas por página"><option value="1">1 marca</option><option value="2" selected>2 marcas</option><option value="3">3 marcas</option><option value="4">4 marcas</option><option value="5">5 marcas</option></select></div><p class="drag-hint">↕ Arraste pelo número à esquerda para mudar a ordem dos produtos.</p><div id="editorRows"><p class="hint">Os produtos identificados aparecerão aqui para edição.</p></div><p class="notice">Dica: revise marca, nome e preço antes de imprimir. Links no padrão /produto/p/codigo preenchem nome e código automaticamente. Links fora desse padrão ficam sinalizados para correção. Ao inserir um link da Bike Point, o sistema tenta buscar automaticamente a foto principal. Se não encontrar, você pode adicionar a imagem manualmente.</p></div>
 </section>
 <section class="panel"><div class="preview-head"><div><h2>4. Pré-visualização do PDF</h2><p class="hint" style="margin:4px 0 0">Páginas A4 · 3 colunas · marcas por página configuráveis</p></div><div class="preview-actions"><button class="btn primary" onclick="window.print()">Exportar / Imprimir PDF</button></div></div><div id="pages" class="pages"><div class="empty">Cole um e-mail e clique em <b>Organizar produtos</b> para visualizar o catálogo.</div></div></section>
 </div></main>
@@ -148,8 +148,26 @@ function parseEmail(){const raw=normalizeEmailText($('email').value);if(!raw){al
   }
  }
  else {const blocks=raw.split(/\n\s*\n/).filter(x=>x.trim());for(const block of blocks){const lines=block.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const heading=findBrandHeading(lines);if(heading)activeBrand=heading;const product=productFromSegment(block,'',activeBrand);if(!heading && !activeBrand && product.brand!=='Não identificada')activeBrand=product.brand;product.brand=activeBrand||product.brand;if(product.name||product.price)found.push(product)}}
- products=found;render();if(catalogMode==='prize'&&products.some(p=>p.link))fetchPrizePrices();
+ products=found;render();if(products.some(p=>p.link))fetchProductImages();if(catalogMode==='prize'&&products.some(p=>p.link))fetchPrizePrices();
 }
+
+async function fetchProductImages(){
+ const targets=products.map((p,i)=>({p,i})).filter(x=>x.p.link&&/^https?:\/\/(?:www\.)?bikepointsc\.com\.br\//i.test(x.p.link)&&!x.p.image);
+ if(!targets.length)return;
+ targets.forEach(({p})=>p.imageStatus='loading');render();
+ await Promise.all(targets.map(async ({p,i})=>{
+  const requestedLink=p.link;
+  try{
+   const response=await fetch('/api/bikepoint-product?url='+encodeURIComponent(requestedLink),{headers:{'Accept':'application/json'}});
+   const data=await response.json();
+   if(products[i]?.link!==requestedLink)return;
+   if(response.ok&&data.image){products[i].image=data.image;products[i].imageStatus='ok';}
+   else products[i].imageStatus='error';
+  }catch(error){if(products[i]?.link===requestedLink)products[i].imageStatus='error';}
+ }));
+ render();
+}
+
 async function fetchPrizePrices(){
  if(catalogMode!=='prize')return;
  const button=$('fetchPrizePricesBtn');
@@ -161,9 +179,10 @@ async function fetchPrizePrices(){
   try{
    const response=await fetch('/api/bikepoint-product?url='+encodeURIComponent(p.link),{headers:{'Accept':'application/json'}});
    const data=await response.json();
-   if(!response.ok||!data.ok||!data.price){failed.push(p.name);continue}
-   // Atualiza somente o campo de valores no modo Produtos com Prêmio.
-   products[i].price=data.price;ok++;
+   if(!response.ok||!data.ok){failed.push(p.name);continue}
+   if(data.image&&!products[i].image){products[i].image=data.image;products[i].imageStatus='ok'}
+   if(data.price)products[i].price=data.price;
+   ok++;
    render();
   }catch(error){failed.push(p.name)}
  }
@@ -183,7 +202,7 @@ function render(){updateStats();$('editorRows').classList.toggle('prize-editor',
 <div class="field"><input aria-label="Nome da bicicleta" value="${esc(p.name)}" onchange="update(${i},'name',this.value)" placeholder="Nome da bicicleta">${p.urlValid===false?'<div class="product-warning">Link fora do padrão: confira nome e código.</div>':''}</div>
 <div class="field"><input aria-label="Código" class="${p.urlValid===false?'invalid':''}" value="${esc(p.code||'')}" onchange="update(${i},'code',this.value)" placeholder="Código"></div>${catalogMode==='prize'?`<div class="field"><input aria-label="Valor do prêmio" value="${esc(p.prize||'')}" onchange="update(${i},'prize',this.value)" placeholder="Ex.: R$ 10,00"></div>`:''}
 <div class="field"><textarea aria-label="Valores exatos" onchange="update(${i},'price',this.value)" placeholder="${catalogMode==='prize'?'Preços encontrados no site':'Valores do e-mail'}">${esc(p.price)}</textarea></div>
-<div class="field"><input type="file" accept="image/*" aria-label="Adicionar foto" onchange="uploadPhoto(${i},this.files[0])"><small>${p.image?'Foto adicionada':'Adicionar foto manualmente'}</small><input aria-label="Link do produto" value="${esc(p.link)}" onchange="updateLink(${i},this.value)" placeholder="Link do produto"></div>
+<div class="field"><input type="file" accept="image/*" aria-label="Adicionar foto" onchange="uploadPhoto(${i},this.files[0])"><small>${p.image?'Foto carregada':p.imageStatus==='loading'?'Buscando foto no link...':p.imageStatus==='error'?'Foto não encontrada — adicione manualmente':'Aguardando link ou foto manual'}</small><input aria-label="Link do produto" value="${esc(p.link)}" onchange="updateLink(${i},this.value)" placeholder="Link do produto"></div>
 <button class="remove" onclick="removeProduct(${i})" title="Remover produto" aria-label="Remover produto">×</button></div>`).join(''):'<p class="hint">Nenhum produto. Cole um e-mail ou adicione manualmente.</p>';renderPreviewOnly()}
 let draggedProductIndex=null;
 $('editorRows').addEventListener('dragstart',e=>{
@@ -219,7 +238,7 @@ $('editorRows').addEventListener('dragend',()=>{
  draggedProductIndex=null;
  $('editorRows').querySelectorAll('.product-row').forEach(el=>el.classList.remove('dragging','drag-over'));
 });
-function updateLink(i,url){products[i].link=url;const parsed=parseBikePointUrl(url);products[i].urlValid=parsed.valid;if(parsed.valid){products[i].name=parsed.name;products[i].code=parsed.code}render()}
+function updateLink(i,url){products[i].link=url;products[i].image='';products[i].imageStatus='missing';const parsed=parseBikePointUrl(url);products[i].urlValid=parsed.valid;if(parsed.valid){products[i].name=parsed.name;products[i].code=parsed.code}render();if(/^https?:\/\/(?:www\.)?bikepointsc\.com\.br\//i.test(url))fetchProductImages()}
 function uploadPhoto(i,file){
  if(!file)return;
  const reader=new FileReader();
